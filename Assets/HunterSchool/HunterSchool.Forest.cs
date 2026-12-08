@@ -10,6 +10,7 @@ public sealed partial class HunterSchool : MonoBehaviour
     readonly Dictionary<PrimitiveType, Mesh> shapes = new();
     readonly Dictionary<Material, List<CombineInstance>> scenery = new();
     Transform stage, bow;
+    MeshRenderer forestFloor;
     Camera view;
     LineRenderer limbs, cord;
     Vector3 eye = new(0, 2.05f, -5.4f);
@@ -131,7 +132,8 @@ public sealed partial class HunterSchool : MonoBehaviour
         texture.SetPixels32(pixels);
         texture.Apply(true, true);
         soil.mainTexture = texture;
-        terrain.AddComponent<MeshRenderer>().sharedMaterial = soil;
+        forestFloor = terrain.AddComponent<MeshRenderer>();
+        forestFloor.sharedMaterial = soil;
 
         var bark = Paint("Bark", "493226");
         var bamboo = Paint("Bamboo", "637143");
@@ -221,16 +223,21 @@ public sealed partial class HunterSchool : MonoBehaviour
                 Branch(bamboo, foot + Vector3.up * .40f, next + Vector3.up * .40f, .073f);
             }
         }
+        FlushScenery(stage);
+        BuildRange();
+    }
+
+    void FlushScenery(Transform parent)
+    {
         foreach (var batch in scenery)
         {
             var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
             mesh.CombineMeshes(batch.Value.ToArray());
             var group = new GameObject(batch.Key.name);
-            group.transform.SetParent(stage, false);
+            group.transform.SetParent(parent, false);
             group.AddComponent<MeshFilter>().sharedMesh = mesh;
             group.AddComponent<MeshRenderer>().sharedMaterial = batch.Key;
         }
         scenery.Clear();
-        BuildRange();
     }
 }

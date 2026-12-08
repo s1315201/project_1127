@@ -12,7 +12,7 @@ public sealed partial class HunterSchool
     public bool invertThrottle;
     public bool invertSteering;
 
-    enum Lesson { Archery, Decision, Weaving }
+    enum Lesson { Archery, Decision, Weaving, Rescue }
     Lesson lesson;
     float aimX, aimY, draw, peak, wind, age, resultTime, previousCharge;
     int score;
@@ -189,6 +189,14 @@ public sealed partial class HunterSchool
         }
         AdvanceCourse();
         if (courseFinished) return;
+        if (lesson == Lesson.Rescue)
+        {
+            UpdateRescue(dt, keyboard);
+            view.fieldOfView = 59;
+            view.transform.position = rescuePosition + Vector3.up * 1.67f;
+            view.transform.rotation = Quaternion.Euler(8,rescueYaw,0);
+            return;
+        }
         if (lesson == Lesson.Archery)
         {
             if (keyboard?.zKey.wasPressedThisFrame == true) zoom = !zoom;

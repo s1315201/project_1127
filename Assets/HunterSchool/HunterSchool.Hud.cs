@@ -60,8 +60,8 @@ public sealed partial class HunterSchool
         Text("花  東   /   山  林  體  驗",38,24,390,28,small,Gold);
         Text("山林獵人學校",35,48,460,60,title,Paper);
         Block(41,110,48,2,Gold);
-        string chapter = lesson == Lesson.Archery ? "竹弓射箭" : lesson == Lesson.Decision ? "獵與不獵" : "山林織布";
-        Text($"第 {(int)lesson+1} 關 / 3　·　{chapter}",38,120,450,40,body,Paper);
+        string chapter = lesson == Lesson.Archery ? "竹弓射箭" : lesson == Lesson.Decision ? "獵與不獵" : "山林救援";
+        Text($"第 {Mathf.Min((int)lesson+1,3)} 關 / 3　·　{chapter}",38,120,450,40,body,Paper);
 
         if (courseFinished)
         {
@@ -69,7 +69,7 @@ public sealed partial class HunterSchool
             Panel(x,y,510,208);
             Text(passedCount >= 2 ? "獵人學校挑戰勝利" : "獵人學校挑戰結束",x+24,y+18,460,58,title,Paper);
             Text($"通過 {passedCount} / 3 關　·　兩關以上獲勝",x+24,y+82,460,36,body,Gold);
-            Text($"射箭命中 {boarHits} 頭　辨識 {identifiedAnimals} / {encounters.Length}　織布 {wovenCount} / 8 排",x+24,y+115,460,32,small,Muted);
+            Text($"射箭命中 {boarHits} 頭　辨識 {identifiedAnimals} / {encounters.Length}　救援 {(rescuePhase == RescuePhase.Complete ? "成功" : "未完成")}",x+24,y+115,460,32,small,Muted);
             if (GUI.Button(new Rect(x+24,y+160,166,34),"R　重新挑戰",button))
                 UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex);
             return;
@@ -112,13 +112,14 @@ public sealed partial class HunterSchool
                 Text("龍頭 瞄準　油門 蓄力　煞車 放箭　C 校正油門",38,h-37,w-305,25,small,Gold);
         }
         else if (lesson == Lesson.Decision) DrawDecision(w,h);
+        else if (lesson == Lesson.Rescue) DrawRescue(w,h);
         else DrawWeaving(w,h);
         if (LessonEnding)
         {
             float x = (w-490)/2, y = h*.29f;
             Panel(x,y,490,97);
             Text(lessonResult,x+18,y+12,455,36,body,Gold);
-            Text(lesson == Lesson.Weaving ? "即將顯示挑戰結果" : "即將進入下一關",x+18,y+52,455,31,small,Paper);
+            Text(lesson == Lesson.Rescue || lesson == Lesson.Weaving ? "即將顯示挑戰結果" : "即將進入下一關",x+18,y+52,455,31,small,Paper);
         }
     }
 

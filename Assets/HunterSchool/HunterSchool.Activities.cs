@@ -29,17 +29,17 @@ public sealed partial class HunterSchool
     {
         if (age < nextLessonAt) return;
         nextLessonAt = float.PositiveInfinity;
-        if (lesson == Lesson.Weaving)
+        if (lesson == Lesson.Weaving || lesson == Lesson.Rescue)
         {
             courseFinished = true;
             return;
         }
-        SelectLesson((Lesson)((int)lesson + 1));
+        SelectLesson(lesson == Lesson.Decision ? Lesson.Rescue : Lesson.Decision);
     }
 
     void Pass(Lesson completed)
     {
-        int index = (int)completed;
+        int index = completed == Lesson.Rescue ? 2 : (int)completed;
         if (passed[index]) return;
         passed[index] = true;
         passedCount++;
@@ -211,6 +211,7 @@ public sealed partial class HunterSchool
         aimY = 1.54f;
         zoom = false;
         loom.gameObject.SetActive(selected == Lesson.Weaving);
+        if (selected == Lesson.Rescue) BeginRescue();
         if (selected == Lesson.Decision) ResetObservation();
         if (selected == Lesson.Archery)
             Speak("三頭野豬會依序跑過山徑，命中其中兩頭即可過關。");
