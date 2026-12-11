@@ -14,30 +14,43 @@ public sealed partial class HunterSchool
 
     enum Lesson { Archery, Decision, Weaving, Rescue }
     Lesson lesson;
+    bool courseStarted;
     float aimX, aimY, draw, peak, wind, age, resultTime, previousCharge;
-    int score;
     bool feather, brakeWasHeld, suppressRelease, joystickCalibrated;
     float throttleNeutral;
     Joystick calibratedDevice;
     Vector3 velocity;
     AudioSource sounds;
     AudioClip releaseSound, hitSound, rewardSound;
-    Transform flyingArrow, nockedArrow, reward, observation;
-    string feedback = "三頭野豬會依序跑過山徑，命中其中兩頭即可過關。";
+    Transform flyingArrow;
+    [SerializeField] Transform nockedArrow, reward, observation;
+    string feedback;
     Vector3 Reticle => new(aimX + Mathf.Sin(age * 2.2f) * .075f * draw,
         aimY + Mathf.Sin(age * 2.8f + 1) * .058f * draw, 14);
     const float ArrowGravity = 10f;
 
     void Awake()
     {
-        BuildForest();
-        BuildSchoolActivities();
+        if (stage == null)
+            GenerateSchool();
+        else
+        {
+            eye = view.transform.position;
+            NewWeavePattern();
+        }
         sounds = gameObject.AddComponent<AudioSource>();
         sounds.playOnAwake = false;
         releaseSound = Tone("Bowstring", 104, .16f, .21f, true);
         hitSound = Tone("Wood impact", 166, .19f, .30f, true);
         rewardSound = Tone("Bullseye", 523, .55f, .23f, false);
         aimY = 1.54f;
+    }
+
+    void GenerateSchool()
+    {
+        BuildForest();
+        BuildSchoolActivities();
+        AnimateBow();
     }
 
     Transform Group(string label, Transform parent, Vector3 position)
@@ -175,13 +188,20 @@ public sealed partial class HunterSchool
 
     void Update()
     {
+        var keyboard = Keyboard.current;
+        if (!courseStarted)
+        {
+            if (keyboard?.enterKey.wasPressedThisFrame == true || Gamepad.current?.buttonSouth.wasPressedThisFrame == true)
+                StartCourse();
+            return;
+        }
+
         float dt = Time.deltaTime;
         age += dt;
 
         resultTime = Mathf.Max(0,resultTime - dt);
         wind = Mathf.Sin(age * .49f) * 2.1f + Mathf.Sin(age * 1.3f) * .44f;
         ReadControls(out float steer, out float lift, out float charge, out bool brake);
-        var keyboard = Keyboard.current;
         if (keyboard?.rKey.wasPressedThisFrame == true)
         {
             SceneManager.LoadScene(gameObject.scene.buildIndex);
@@ -222,11 +242,20 @@ public sealed partial class HunterSchool
         }
         else if (lesson == Lesson.Decision)
         {
-            Observe(dt);
-            if (keyboard?.spaceKey.wasPressedThisFrame == true || Gamepad.current?.buttonSouth.wasPressedThisFrame == true)
-                OperateTrap(true);
-            else if (keyboard?.eKey.wasPressedThisFrame == true || Gamepad.current?.buttonEast.wasPressedThisFrame == true)
-                OperateTrap(false);
+            if (DecisionFinished)
+            {
+                if (keyboard?.enterKey.wasPressedThisFrame == true || Gamepad.current?.buttonSouth.wasPressedThisFrame == true)
+                    SelectLesson(Lesson.Rescue);
+            }
+            else
+            {
+                if (keyboard?.digit1Key.wasPressedThisFrame == true || Gamepad.current?.buttonSouth.wasPressedThisFrame == true)
+                    AnswerDecision(true);
+                else if (keyboard?.digit2Key.wasPressedThisFrame == true || Gamepad.current?.buttonEast.wasPressedThisFrame == true)
+                    AnswerDecision(false);
+                else
+                    TickDecision(dt);
+            }
         }
         else
         {
@@ -240,11 +269,11 @@ public sealed partial class HunterSchool
         brakeWasHeld = brake;
         Fly(dt);
         view.fieldOfView = Mathf.MoveTowards(view.fieldOfView, zoom ? 28 : 49, 100 * dt);
-        Vector3 cameraPosition = lesson == Lesson.Decision ? observation.position + new Vector3(0,1.55f,-3.5f)
+        Vector3 cameraPosition = lesson == Lesson.Decision ? observation.position + new Vector3(0,1.48f,-3.4f)
             : lesson == Lesson.Weaving ? loom.position + new Vector3(0,1.62f,-2.5f)
             : eye;
         view.transform.position = Vector3.Lerp(view.transform.position,cameraPosition,1-Mathf.Exp(-12*dt));
-        Vector3 look = lesson == Lesson.Decision ? observation.position + Vector3.up * .75f - view.transform.position
+        Vector3 look = lesson == Lesson.Decision ? observation.position + new Vector3(0,.85f,.60f) - view.transform.position
             : lesson == Lesson.Weaving ? loom.position + Vector3.up * 1.1f - view.transform.position
             : new Vector3(aimX * (zoom ? 1f : .52f), .17f + (aimY - 1.54f) * .34f, 19);
         view.transform.rotation = Quaternion.LookRotation(look);
@@ -281,8 +310,10 @@ public sealed partial class HunterSchool
         }
         direction.y += .5f * ArrowGravity * direction.z * aimDistance / (34 * 34);
         velocity = direction.normalized * speed;
-        flyingArrow = Arrow(stage,origin);
-        flyingArrow.rotation = Quaternion.LookRotation(velocity);
+        flyingArrow = Instantiate(nockedArrow, stage, false);
+        flyingArrow.name = "Bamboo arrow";
+        flyingArrow.SetPositionAndRotation(origin, Quaternion.LookRotation(velocity));
+        flyingArrow.gameObject.SetActive(true);
         Speak("箭矢飛行中");
     }
 

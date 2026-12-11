@@ -13,6 +13,8 @@ public sealed partial class HunterSchool
     string rescueNote;
     float rescueNoteUntil;
     AudioSource rescueWhistle;
+    TrackSign currentRescueSign;
+    bool noticedRescueBottle;
 
     static Vector2 TrailPosition(Vector3 p) => new(p.x, p.z);
     Vector3 TrailGround(Vector2 p) => new(p.x, Ground(p.x, p.y), p.y);
@@ -36,13 +38,11 @@ public sealed partial class HunterSchool
         Vector2 towardTrail = trackingBranch[trackingBranch.Length-2] - refuge;
         chen = BuildRescueHiker("阿辰", TrailGround(refuge), false);
         chen.Root.rotation = Quaternion.LookRotation(new Vector3(towardTrail.x,0,towardTrail.y));
-        chen.Sit();
-        // The log supports Chen while he waits for help.
         var wood = Paint("Camp timber", "563E2C");
-        Piece("Resting log", rescueStage, PrimitiveType.Cylinder, wood,
-            chen.Root.position - chen.Root.forward * .16f + Vector3.up * .33f, new(.46f,.77f,.46f), 0,24,90);
 
-        var fire = Group("營火", rescueStage, TrailGround(CampCenter + new Vector2(.88f, .23f)));
+        Vector2 fireCenter = CampCenter + new Vector2(.88f, .23f);
+        var fire = Group("營火", rescueStage, TrailGround(fireCenter));
+        woodsObstacles.Add((fireCenter,.65f));
         var stone = Paint("Campfire stones", "655D49");
         var ember = Paint("Flames", "E78638");
         var flame = Paint("Flame center", "FFCF68");
@@ -89,33 +89,30 @@ public sealed partial class HunterSchool
         var pad = Gamepad.current;
         Vector2 movement = pad?.leftStick.ReadValue() ?? Vector2.zero;
         float turning = pad?.rightStick.x.ReadValue() ?? 0;
+        if (movement.sqrMagnitude < .20f * .20f) movement = Vector2.zero;
+        if (Mathf.Abs(turning) < .20f) turning = 0;
         if (keyboard != null)
         {
-            turning += (keyboard.rightArrowKey.isPressed ? 1 : 0) - (keyboard.leftArrowKey.isPressed ? 1 : 0);
-            movement.x += (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0);
-            movement.y += (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1 : 0)
-                - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1 : 0);
+            bool left = keyboard.aKey.isPressed, right = keyboard.dKey.isPressed;
+            bool forward = keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed;
+            bool back = keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed;
+            bool turnLeft = keyboard.leftArrowKey.isPressed, turnRight = keyboard.rightArrowKey.isPressed;
+            if (left || right || forward || back || turnLeft || turnRight)
+            {
+                movement = new((right ? 1 : 0) - (left ? 1 : 0), (forward ? 1 : 0) - (back ? 1 : 0));
+                turning = (turnRight ? 1 : 0) - (turnLeft ? 1 : 0);
+            }
         }
         rescueYaw = Mathf.Repeat(rescueYaw + Mathf.Clamp(turning,-1,1) * 116f * dt, 360f);
-        Vector3 direction = Quaternion.Euler(0,rescueYaw,0) *
-            new Vector3(movement.x,0,movement.y).normalized * Mathf.Clamp01(movement.magnitude);
-        var destination = TrailPosition(rescuePosition + direction * (2.7f * Mathf.Min(dt,.05f)));
         Vector2 previous = TrailPosition(rescuePosition);
-        if (!CanWalkRescue(destination))
-        {
-            var sideways = new Vector2(destination.x,previous.y);
-            var forward = new Vector2(previous.x,destination.y);
-            destination = CanWalkRescue(sideways) ? sideways
-                : CanWalkRescue(forward) ? forward : previous;
-        }
-        bool moving = (destination-previous).sqrMagnitude > .0000001f;
-        if (moving)
+        Vector2 destination = GetRescueDestination(previous, movement, rescueYaw, dt);
+        float moved = Vector2.Distance(previous, destination);
+        if (moved > .0003f)
             rescuePosition = TrailGround(destination);
 
-        if (keyboard?.eKey.wasPressedThisFrame == true || pad?.buttonSouth.wasPressedThisFrame == true)
-            InteractWithRescue();
+        UpdateRescueProximity();
 
-        UpdateTrackingAudio(moving, keyboard?.qKey.wasPressedThisFrame == true
+        UpdateTrackingAudio(moved, keyboard?.qKey.wasPressedThisFrame == true
             || pad?.leftShoulder.wasPressedThisFrame == true);
         if (rescuePhase == RescuePhase.Escort) EscortChen(dt);
         UpdateCharacterFill();
@@ -124,16 +121,29 @@ public sealed partial class HunterSchool
             chen.LookToward(rescuePosition,dt);
     }
 
-    void InteractWithRescue()
+    Vector2 GetRescueDestination(Vector2 previous, Vector2 movement, float yaw, float dt)
     {
-        if (rescuePhase == RescuePhase.Briefing && RescueDistance(yu.Root) < 2.8f)
+        Vector2 step = Vector2.ClampMagnitude(movement,1) * (2.7f * Mathf.Min(dt,.05f));
+        Quaternion heading = Quaternion.Euler(0,yaw,0);
+        Vector2 forward = TrailPosition(heading * new Vector3(0,0,step.y));
+        Vector2 sideways = TrailPosition(heading * new Vector3(step.x,0,0));
+        Vector2 destination = previous + forward + sideways;
+        if (CanWalkRescue(destination)) return destination;
+        if (step.x == 0 || step.y == 0) return previous;
+        if (CanWalkRescue(previous + forward)) return previous + forward;
+        return CanWalkRescue(previous + sideways) ? previous + sideways : previous;
+    }
+
+    void UpdateRescueProximity()
+    {
+        if (rescuePhase == RescuePhase.Briefing && RescueDistance(yu.Root) < 2.05f)
         {
             rescuePhase = RescuePhase.Search;
             ShowRescueNote("營火後方｜缺角鞋印、兩短一長的哨聲");
             return;
         }
         if (rescuePhase != RescuePhase.Search) return;
-        if (RescueDistance(chen.Root) < 2.2f)
+        if (RescueDistance(chen.Root) < 1.7f)
         {
             rescuePhase = RescuePhase.Escort;
             chen.Pose(0);
@@ -141,12 +151,17 @@ public sealed partial class HunterSchool
             ShowRescueNote("放慢腳步，帶阿辰回營火");
             rescueWhistle.Stop();
         }
-        else if (RescueDistance(rescueBottle) < 1.9f)
+        else if (!noticedRescueBottle && RescueDistance(rescueBottle) < 1.5f)
         {
+            noticedRescueBottle = true;
             ShowRescueNote("阿辰的水壺｜停下聽哨聲");
         }
-        else if (NearestTrack() is TrackSign sign)
-            ShowRescueNote(sign.Description);
+        else
+        {
+            var sign = NearestTrack();
+            if (sign != null && sign != currentRescueSign) ShowRescueNote(sign.Description);
+            currentRescueSign = sign;
+        }
     }
 
     void ShowRescueNote(string note)
@@ -193,28 +208,20 @@ public sealed partial class HunterSchool
 
     void DrawRescue(float w, float h)
     {
-        string status = rescuePhase == RescuePhase.Briefing ? "與小語交談"
+        string status = rescuePhase == RescuePhase.Briefing ? "走近小語開始搜索"
             : rescuePhase == RescuePhase.Search ? "尋找阿辰"
             : rescuePhase == RescuePhase.Escort ? "護送阿辰回營地" : "阿辰已安全回營";
-        string prompt = rescuePhase == RescuePhase.Briefing && RescueDistance(yu.Root) < 2.8f ? "E　和小語交談"
-            : rescuePhase == RescuePhase.Search && RescueDistance(chen.Root) < 2.2f ? "E　協助阿辰"
-            : rescuePhase == RescuePhase.Search && RescueDistance(rescueBottle) < 1.9f ? "E　查看水壺"
-            : rescuePhase == RescuePhase.Search && NearestTrack() != null ? "E　查看地面痕跡"
-            : null;
         string note = age < rescueNoteUntil ? rescueNote : null;
         if (rescuePhase == RescuePhase.Escort && RescueDistance(chen.Root) >= 5)
             note = "等阿辰跟上";
         if (rescuePhase == RescuePhase.Search && age < trackingCueUntil)
             note = trackingCue;
         float width = Mathf.Min(w-76,480);
-        float height = note == null ? 63 : 94;
+        float height = note == null ? 37 : 64;
         float top = h-36-height;
         Panel(38,top,width,height);
         Text(status,53,top+4,width-30,28,body,Gold);
         if (note != null) Text(note,53,top+34,width-30,26,small,Paper);
-        Text("WASD 移動　← → 轉身　E 互動　Q 靜聽",53,h-67,width-30,24,small,Muted);
-        if (prompt != null && GUI.Button(new Rect(w*.5f-130,h*.65f,260,42),prompt,button))
-            InteractWithRescue();
     }
 
 }

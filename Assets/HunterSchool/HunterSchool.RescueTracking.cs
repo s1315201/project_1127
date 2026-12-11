@@ -15,7 +15,7 @@ public sealed partial class HunterSchool
     Vector2[][] forestBranches;
     Vector2[] trackingBranch, escortRoute;
     AudioSource playerSteps, animalSteps;
-    float nextTrackingWhistle, nextAnimal, nextPlayerStep, listenUntil, trackingCueUntil;
+    float nextTrackingWhistle, nextAnimal, playerStepDistance, listenUntil, trackingCueUntil;
     string trackingCue;
 
     void BuildTrackingRoutes()
@@ -39,14 +39,12 @@ public sealed partial class HunterSchool
             refuge, basin, bend, trackingBranch[1], fork, CampCenter
         };
 
-        PlaceTrackSign(CampCenter,fork,.89f,TrackKind.WornBoot);
-        PlaceTrackSign(trackingBranch[1],bend,.31f,TrackKind.WornBoot);
-        PlaceTrackSign(bend,basin,.50f,TrackKind.WornBoot);
-        PlaceTrackSign(basin,refuge,.64f,TrackKind.WornBoot);
+        PlaceTrackSign(CampCenter,fork,.72f,TrackKind.WornBoot);
+        PlaceTrackSign(fork,trackingBranch[1],.30f,TrackKind.WornBoot);
+        PlaceTrackSign(bend,basin,.32f,TrackKind.WornBoot);
+        PlaceTrackSign(basin,refuge,.70f,TrackKind.WornBoot);
         PlaceTrackSign(fork,hoofBranch[1],.63f,TrackKind.Hoof);
-        PlaceTrackSign(hoofBranch[1],hoofBranch[2],.73f,TrackKind.Hoof);
         PlaceTrackSign(bend,pawBranch[1],.60f,TrackKind.Paw);
-        PlaceTrackSign(pawBranch[1],pawBranch[2],.68f,TrackKind.Paw);
 
         BuildRescueWoods(refuge,basin);
         // Broken rocks screen the refuge while leaving several approaches around it.
@@ -55,6 +53,7 @@ public sealed partial class HunterSchool
         for (int i = 0; i < 4; i++)
         {
             Vector2 spot = refuge + Turn(-3.4f+i*1.6f,-3.7f+(i%2)*.63f);
+            if (!AwayFromRescueTrail(spot, 1.8f)) continue;
             Piece("稜線岩石",rescueStage,PrimitiveType.Sphere,shale,TrailGround(spot)+Vector3.up*.90f,
                 new(2.9f,3.5f-i*.19f,1.96f),12,i*28,11);
             woodsObstacles.Add((spot,1.15f));
@@ -64,7 +63,7 @@ public sealed partial class HunterSchool
 
         playerSteps = Group("玩家踩過落葉",view.transform,Vector3.zero).gameObject.AddComponent<AudioSource>();
         playerSteps.playOnAwake = false;
-        playerSteps.clip = Tone("Leaf step",87,.18f,.12f,true);
+        playerSteps.clip = Tone("Leaf step",87,.19f,.25f,true);
         Vector2 rustleOrigin = pawBranch[pawBranch.Length-2];
         animalSteps = Group("動物離開樹叢",rescueStage,TrailGround(rustleOrigin)+Vector3.up*.45f)
             .gameObject.AddComponent<AudioSource>();
@@ -122,11 +121,12 @@ public sealed partial class HunterSchool
         var ink = Paint("Compressed mud in tracks","3C2E22");
         float yaw = Mathf.Atan2(forward.x,forward.y) * Mathf.Rad2Deg;
         var patch = Group("足跡泥地", rescueStage, TrailGround(center));
-        Piece("Exposed damp soil",patch,PrimitiveType.Sphere,mud,new(0,.046f,0),new(.98f,.027f,2.3f),0,yaw,0);
-        float stride = kind == TrackKind.WornBoot ? .36f : .27f;
-        for (int i = 0; i < 6; i++)
+        Piece("Exposed damp soil",patch,PrimitiveType.Sphere,mud,new(0,.046f,0),new(.98f,.027f,1.85f),0,yaw,0);
+        float stride = kind == TrackKind.WornBoot ? .44f : .27f;
+        const int printCount = 4;
+        for (int i = 0; i < printCount; i++)
         {
-            Vector2 point = center + forward*((i-2.5f)*stride) + right*(i%2 == 0 ? -.14f : .13f);
+            Vector2 point = center + forward*((i-(printCount-1)*.5f)*stride) + right*(i%2 == 0 ? -.14f : .13f);
             var print = Group("足印", rescueStage, TrailGround(point)+Vector3.up*.066f);
             print.rotation = Quaternion.Euler(0,yaw+(i%2 == 0 ? -5 : 8),0);
             if (kind == TrackKind.WornBoot)
@@ -153,7 +153,8 @@ public sealed partial class HunterSchool
         }
     }
 
-    bool CanWalkRescue(Vector2 position) => WalkableWoodsGround(position);
+    bool CanWalkRescue(Vector2 position) =>
+        WalkableWoodsGround(position) && !OverlapsHiker(position, chen.Root);
 
     TrackSign NearestTrack()
     {
@@ -188,13 +189,15 @@ public sealed partial class HunterSchool
         return clip;
     }
 
-    void UpdateTrackingAudio(bool moving, bool listen)
+    void UpdateTrackingAudio(float moved, bool listen)
     {
-        if (moving && age >= nextPlayerStep)
+        bool moving = moved > .0003f;
+        playerStepDistance += moved;
+        if (moving && playerStepDistance >= .79f)
         {
             playerSteps.pitch = Random.Range(.85f,1.11f);
             playerSteps.PlayOneShot(playerSteps.clip);
-            nextPlayerStep = age + .45f;
+            playerStepDistance -= .79f;
         }
         if (rescuePhase != RescuePhase.Search) return;
         if (listen)

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -9,10 +10,10 @@ public sealed partial class HunterSchool : MonoBehaviour
     readonly Dictionary<string, Material> materials = new();
     readonly Dictionary<PrimitiveType, Mesh> shapes = new();
     readonly Dictionary<Material, List<CombineInstance>> scenery = new();
-    Transform stage, bow;
-    MeshRenderer forestFloor;
-    Camera view;
-    LineRenderer limbs, cord;
+    [SerializeField] Transform stage, bow;
+    [SerializeField] MeshRenderer forestFloor;
+    [SerializeField] Camera view;
+    [SerializeField] LineRenderer limbs, cord;
     Vector3 eye = new(0, 2.05f, -5.4f);
 
     Material Paint(string name, string hex)
@@ -31,7 +32,10 @@ public sealed partial class HunterSchool : MonoBehaviour
         var sample = GameObject.CreatePrimitive(shape);
         mesh = sample.GetComponent<MeshFilter>().sharedMesh;
         sample.SetActive(false);
-        Destroy(sample);
+        if (Application.isPlaying)
+            Destroy(sample);
+        else
+            DestroyImmediate(sample);
         shapes.Add(shape, mesh);
         return mesh;
     }
@@ -86,7 +90,7 @@ public sealed partial class HunterSchool : MonoBehaviour
         RenderSettings.ambientSkyColor = new(.68f, .76f, .81f);
         RenderSettings.ambientEquatorColor = new(.37f, .46f, .32f);
         RenderSettings.ambientGroundColor = new(.23f, .20f, .14f);
-        foreach (var light in FindObjectsByType<Light>())
+        foreach (var light in stage.gameObject.scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Light>()))
         {
             if (light.type != LightType.Directional) continue;
             light.transform.rotation = Quaternion.Euler(34, -42, 0);

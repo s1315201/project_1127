@@ -8,7 +8,6 @@ public sealed partial class HunterSchool
     static readonly Color Ink = new(.052f,.09f,.074f,.94f);
     Font uiFont;
     GUIStyle title, body, small, button;
-    Texture2D shadow;
 
     void Styles()
     {
@@ -22,11 +21,6 @@ public sealed partial class HunterSchool
         small = Style(14, FontStyle.Normal);
         button = new GUIStyle(GUI.skin.button) { font = uiFont, fontSize = 16, fontStyle = FontStyle.Bold };
         button.normal.textColor = Paper;
-        shadow = new Texture2D(1, 128, TextureFormat.RGBA32, false);
-        shadow.wrapMode = TextureWrapMode.Clamp;
-        for (int i = 0; i < 128; i++)
-            shadow.SetPixel(0, i, new Color(.027f,.055f,.041f, Mathf.Pow(i / 127f, 2) * .86f));
-        shadow.Apply();
     }
 
     void Block(float x,float y,float w,float h, Color color)
@@ -55,13 +49,11 @@ public sealed partial class HunterSchool
         float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
         float w = Screen.width / scale, h = Screen.height / scale;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale,scale,1));
-        GUI.DrawTexture(new Rect(0,0,w,225),shadow);
-        GUI.DrawTextureWithTexCoords(new Rect(0,h-191,w,191),shadow,new Rect(0,1,1,-1));
-        Text("花  東   /   山  林  體  驗",38,24,390,28,small,Gold);
-        Text("山林獵人學校",35,48,460,60,title,Paper);
-        Block(41,110,48,2,Gold);
-        string chapter = lesson == Lesson.Archery ? "竹弓射箭" : lesson == Lesson.Decision ? "獵與不獵" : "山林救援";
-        Text($"第 {Mathf.Min((int)lesson+1,3)} 關 / 3　·　{chapter}",38,120,450,40,body,Paper);
+        if (!courseStarted)
+        {
+            DrawCourseIntro(w,h);
+            return;
+        }
 
         if (courseFinished)
         {
@@ -69,16 +61,11 @@ public sealed partial class HunterSchool
             Panel(x,y,510,208);
             Text(passedCount >= 2 ? "獵人學校挑戰勝利" : "獵人學校挑戰結束",x+24,y+18,460,58,title,Paper);
             Text($"通過 {passedCount} / 3 關　·　兩關以上獲勝",x+24,y+82,460,36,body,Gold);
-            Text($"射箭命中 {boarHits} 頭　辨識 {identifiedAnimals} / {encounters.Length}　救援 {(rescuePhase == RescuePhase.Complete ? "成功" : "未完成")}",x+24,y+115,460,32,small,Muted);
+            Text($"射箭命中 {boarHits} 頭　辨識 {identifiedAnimals} / {DecisionRoundCount}　救援 {(rescuePhase == RescuePhase.Complete ? "成功" : "未完成")}",x+24,y+115,460,32,small,Muted);
             if (GUI.Button(new Rect(x+24,y+160,166,34),"R　重新挑戰",button))
                 UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex);
             return;
         }
-
-        Panel(w-266,31,228,108);
-        Text(passedCount >= 2 ? "已獲勝" : "任兩關過關即可獲勝",w-250,39,197,26,small,Gold);
-        Text($"通關 {passedCount} / 3",w-250,64,197,38,body,Paper);
-        Text($"射箭 {score} 分   ·   命中 {Mathf.Min(boarHits,2)} / 2",w-250,104,205,26,small,Muted);
 
         if (lesson == Lesson.Archery)
         {
@@ -106,10 +93,8 @@ public sealed partial class HunterSchool
 
             if (GUI.Button(new Rect(w-230,h-72,192,36),zoom ? "Z   回到 1×" : "Z   放大至 1.8×",button)) zoom = !zoom;
             DrawBoarWarning(w,h);
-            Text(feather && resultTime == 0 ? "已獲得獵人羽毛頭飾" : feedback,356,h-143,w-601,39,body,Paper);
-            Text("方向鍵 瞄準   /   空白鍵 拉弓與放箭   /   Shift 煞車放箭   /   R 重來",38,h-62,w-305,29,small,Muted);
-            if (UnityEngine.InputSystem.Joystick.current != null)
-                Text("龍頭 瞄準　油門 蓄力　煞車 放箭　C 校正油門",38,h-37,w-305,25,small,Gold);
+            if (resultTime > 0)
+                Text(feedback,356,h-143,w-601,39,body,Paper);
         }
         else if (lesson == Lesson.Decision) DrawDecision(w,h);
         else if (lesson == Lesson.Rescue) DrawRescue(w,h);
@@ -121,6 +106,41 @@ public sealed partial class HunterSchool
             Text(lessonResult,x+18,y+12,455,36,body,Gold);
             Text(lesson == Lesson.Rescue || lesson == Lesson.Weaving ? "即將顯示挑戰結果" : "即將進入下一關",x+18,y+52,455,31,small,Paper);
         }
+    }
+
+    void StartCourse()
+    {
+        courseStarted = true;
+        // Release any held shooting control before starting to draw the first arrow.
+        suppressRelease = true;
+    }
+
+    void DrawCourseIntro(float w,float h)
+    {
+        const float width = 650, height = 446;
+        float x = (w-width)*.5f, y = (h-height)*.5f;
+        Block(0,0,w,h,new Color(.019f,.037f,.026f,.53f));
+        Panel(x,y,width,height);
+        Text("山林獵人學校",x+28,y+18,width-56,55,title,Gold);
+        Text("通過三關中的任兩關，即完成挑戰。",x+28,y+76,width-56,32,body,Paper);
+        DrawIntroLesson("第一關　竹弓射箭","瞄準移動的野豬，命中三頭中的兩頭。",x,y+126,width);
+        string archeryControls = UnityEngine.InputSystem.Joystick.current != null
+            ? "龍頭瞄準、油門蓄力、煞車放箭，按 C 校正油門。"
+            : "方向鍵瞄準、按住空白鍵拉弓、放開空白鍵射箭。";
+        Text(archeryControls,x+28,y+185,width-56,24,small,Muted);
+        DrawIntroLesson("第二關　動物觀察與判讀","觀察動物進入光圈的時機，八批判斷正確五批即可過關。",x,y+213,width);
+        DrawIntroLesson("第三關　山林救援","跟著足跡和哨聲找到阿辰，護送他回營地。",x,y+290,width);
+        Text("WASD 移動、← → 轉身、Q 靜聽。",x+28,y+349,width-56,24,small,Muted);
+        Text("也可以按 Enter 開始",x+28,y+386,270,34,small,Muted);
+        if (GUI.Button(new Rect(x+width-248,y+380,220,44),"開始第一關",button))
+            StartCourse();
+    }
+
+    void DrawIntroLesson(string name,string instruction,float x,float y,float width)
+    {
+        Block(x+28,y,width-56,1,new Color(.75f,.62f,.36f,.28f));
+        Text(name,x+28,y+7,width-56,31,body,Gold);
+        Text(instruction,x+28,y+37,width-56,28,small,Paper);
     }
 
     void DrawBoarWarning(float w,float h)
@@ -142,27 +162,6 @@ public sealed partial class HunterSchool
         Block(x,y,4,62,alert);
         Text("!",x+13,y+4,34,53,title,alert);
         Text(right ? "右側有野豬" : "左側有野豬",x+47,y+15,137,33,body,Paper);
-    }
-
-    void DrawDecision(float w,float h)
-    {
-        float x = (w-676)/2, y = h-187;
-        Panel(x,y,676,163);
-        int index = Mathf.Min(encounterIndex, encounters.Length - 1);
-        Text($"動物 {index+1} / {encounters.Length}",x+18,y+9,185,33,body,Paper);
-        Text($"正確辨識 {identifiedAnimals} / {encounters.Length}",x+482,y+11,175,26,small,Gold);
-        Text(encounters[index].Clue,x+18,y+46,634,34,body,Muted);
-        if (guardianFinished || trapOperated)
-        {
-            Text(guardianFeedback,x+18,y+98,634,35,body,Gold);
-            return;
-        }
-
-        float remaining = Mathf.Clamp01(1-observationTime/decisionPace);
-        Block(x+20,y+91,636,4,new Color(.27f,.29f,.21f));
-        Block(x+20,y+91,636*remaining,4,remaining < .35f ? new Color(.90f,.29f,.20f) : Gold);
-        Text("空白鍵　啟動陷阱",x+18,y+106,292,36,body,Paper);
-        Text("E　保持開放，讓動物通過",x+316,y+106,339,36,body,Paper);
     }
 
     void DrawWeaving(float w,float h)

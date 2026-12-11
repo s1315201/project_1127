@@ -2,12 +2,12 @@ using UnityEngine;
 
 public sealed partial class HunterSchool
 {
-    readonly Transform[] boars = new Transform[3];
+    [SerializeField] Transform[] boars = new Transform[3];
     readonly float[] boarDownUntil = new float[3];
     readonly Quaternion[] boarStandingPose = new Quaternion[3];
     const float BoarFallDuration = .24f;
     const float BoarGroundDuration = 2.5f;
-    readonly Transform[,] boarLegs = new Transform[3, 4];
+    [SerializeField] Transform[] boarLegs = new Transform[12];
     readonly float[] boarSizes = { 1.10f, .72f, 1.29f };
     readonly float[] boarSpeeds = { 2.6f, 4.7f, 3.3f };
     int boarIndex, boarHits;
@@ -92,7 +92,7 @@ public sealed partial class HunterSchool
             for (int leg = 0; leg < 4; leg++)
             {
                 var hip = Group("Moving leg",pig,new(leg < 2 ? -.62f : .64f,.68f,leg % 2 == 0 ? -.27f : .27f));
-                boarLegs[i,leg] = hip;
+                boarLegs[i * 4 + leg] = hip;
                 Piece("Upper leg", hip, PrimitiveType.Sphere, flank, new(0,-.19f,0), new(.25f,.51f,.22f));
                 Piece("Shin", hip, PrimitiveType.Sphere, bristles, new(-.066f,-.39f,0), new(.14f,.34f,.14f),0,0,-16);
                 Piece("Hoof", hip, PrimitiveType.Sphere, hoof, new(-.095f,-.54f,0), new(.20f,.13f,.16f));
@@ -125,7 +125,7 @@ public sealed partial class HunterSchool
         float y = Ground(boarX,z) + Mathf.Abs(Mathf.Sin(boarAge * 9.2f)) * .11f;
         pig.SetPositionAndRotation(new(boarX,y,z),Quaternion.Euler(0,direction > 0 ? -4 : 176,Mathf.Sin(boarAge * 9.2f) * 2.7f));
         for (int leg = 0; leg < 4; leg++)
-            boarLegs[boarIndex,leg].localRotation = Quaternion.Euler(0,0,
+            boarLegs[boarIndex * 4 + leg].localRotation = Quaternion.Euler(0,0,
                 Mathf.Sin(boarAge * 16 + (leg == 0 || leg == 3 ? 0 : Mathf.PI)) * 36);
         if (direction * boarX < CrossingEdge + 2) return;
         pig.gameObject.SetActive(false);
@@ -172,7 +172,6 @@ public sealed partial class HunterSchool
         if (x*x + y*y > 1f) return false;
         boarStandingPose[boarIndex] = pig.rotation;
         boarDownUntil[boarIndex] = age + BoarFallDuration + BoarGroundDuration;
-        score += 75;
         boarHits++;
         if (boarHits == 2)
         {
@@ -212,9 +211,7 @@ public sealed partial class HunterSchool
         zoom = false;
         loom.gameObject.SetActive(selected == Lesson.Weaving);
         if (selected == Lesson.Rescue) BeginRescue();
-        if (selected == Lesson.Decision) ResetObservation();
-        if (selected == Lesson.Archery)
-            Speak("三頭野豬會依序跑過山徑，命中其中兩頭即可過關。");
+        if (selected == Lesson.Decision) BeginDecision();
     }
 
 }
